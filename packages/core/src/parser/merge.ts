@@ -120,6 +120,7 @@ export function mergeParsedFiles(
     episodes,
     date: fileParsed?.date || folderParsed?.date,
     resolution: fileParsed?.resolution || folderParsed?.resolution,
+    activeAspectRatios: fileParsed?.activeAspectRatios,
     quality: fileParsed?.quality || folderParsed?.quality,
     encode: fileParsed?.encode || folderParsed?.encode,
     releaseGroup: fileParsed?.releaseGroup || folderParsed?.releaseGroup,

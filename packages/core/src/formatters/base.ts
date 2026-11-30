@@ -86,6 +86,7 @@ export interface ParseValue {
     failovers: number;
     quality: string | null;
     resolution: string | null;
+    activeAspectRatios?: string[] | null;
     subbed: boolean;
     dubbed: boolean;
     mediaInfoQuality: string | null;
@@ -635,6 +636,7 @@ export abstract class BaseFormatter {
         failovers: stream.failoverVariants?.length ?? 0,
         quality: stream.parsedFile?.quality || null,
         resolution: stream.parsedFile?.resolution || null,
+        activeAspectRatios: stream.parsedFile?.activeAspectRatios ?? null,
         subbed:
           stream.parsedFile?.subbed || !!stream.parsedFile?.subtitles?.length,
         dubbed: stream.parsedFile?.dubbed || false,

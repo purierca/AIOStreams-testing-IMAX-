@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { layerMediaInfo } from './apply.js';
+import { applyActivePicture, layerMediaInfo } from './apply.js';
 import { parseMediaInfo } from '../utils/media-info.js';
 import type { ParsedFile } from '../db/schemas.js';
 
@@ -41,3 +41,21 @@ describe('layerMediaInfo', () => {
     assert.equal(applied?.mediaInfoQuality, 'probe');
   });
 });
+
+describe('applyActivePicture', () => {
+  it('adds sorted ratios without overwriting existing tracks or mutating the input', () => {
+    const parsedFile = makeParsedFile({ languages: ['English'] });
+    const stream = { parsedFile };
+    assert.equal(applyActivePicture(stream, {
+      chapters: false,
+      tracks: [],
+      activeAspectRatios: ['2.39:1', '1.90:1', '2.39:1'],
+    }), true);
+    assert.deepEqual(stream.parsedFile.activeAspectRatios, ['1.90:1', '2.39:1']);
+    assert.deepEqual(stream.parsedFile.languages, ['English']);
+    assert.equal(parsedFile.activeAspectRatios, undefined);
+    assert.equal(applyActivePicture(stream, { chapters: false, tracks: [] }), false);
+    assert.deepEqual(stream.parsedFile.activeAspectRatios, ['1.90:1', '2.39:1']);
+  });
+});
+

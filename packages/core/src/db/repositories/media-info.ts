@@ -203,13 +203,17 @@ export class MediaInfoRepository {
   }
 
   /** Whether this instance has probed the file with the current prober. */
-  static async hasCurrent(releaseKey: string, file: string): Promise<boolean> {
+  static async hasCurrent(
+    releaseKey: string,
+    file: string,
+    minimumVersion = MEDIA_INFO_VERSION
+  ): Promise<boolean> {
     const rows = await getDb().query<{ version: number | string }>(
       sql`SELECT version FROM media_info
            WHERE release_key = ${releaseKey} AND file = ${file}
              AND origin = ${LOCAL_ORIGIN}`
     );
-    return rows.some((r) => Number(r.version) >= MEDIA_INFO_VERSION);
+    return rows.some((r) => Number(r.version) >= minimumVersion);
   }
 
   /** `entry` carries the entry's NZB URL, which must not leave the server. */

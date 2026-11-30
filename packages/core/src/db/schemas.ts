@@ -1406,6 +1406,10 @@ export type MediaTrack = z.infer<typeof MediaTrackSchema>;
 export const ParsedFileSchema = z.object({
   releaseGroup: z.string().optional(),
   resolution: z.string().optional(),
+  activeAspectRatios: z
+    .array(z.string().regex(/^(?:0\.[5-9]\d|[1-3]\.\d{2}|4\.00):1$/))
+    .max(3)
+    .optional(),
   quality: z.string().optional(),
   encode: z.string().optional(),
   audioChannels: z.array(z.string()),

@@ -14,7 +14,17 @@ import {
 } from '../db/repositories/media-info-probes.js';
 import { FfprobeMissingError, probeMediaInfo } from './ffprobe.js';
 import { withLoopbackUrl, type FileReader } from './loopback.js';
-import { MEDIA_INFO_VERSION, type MediaInfoRecord } from './record.js';
+import {
+  ACTIVE_PICTURE_MEDIA_INFO_VERSION,
+  MEDIA_INFO_VERSION,
+  type MediaInfoRecord,
+} from './record.js';
+import {
+  ACTIVE_PICTURE_TIMEOUT_MS,
+  pictureGeometry,
+  pictureReader,
+  sampleActivePicture,
+} from './active-picture.js';
 
 const logger = createLogger('media-info');
 
@@ -37,6 +47,8 @@ export interface ProbeTarget {
   path: ProbePath;
   kind: ProbeKind;
   reader: ProbeReader;
+  /** True only for actual playback, not preloads or blocking track probes. */
+  activePicture?: boolean;
   /** Dedupes the probe when its release key or file is not known yet. */
   dedupeKey?: string;
   delayMs?: number;
@@ -84,6 +96,7 @@ interface Job {
   bytesRead: number;
   dedupeKey: string;
   target: ProbeTarget;
+  activePicturePath?: string;
   timer?: NodeJS.Timeout;
   abort?: AbortController;
   ending?: 'timeout' | 'cancelled';
@@ -146,9 +159,17 @@ class MediaInfoProber extends EventEmitter {
       (resolve) => (settle = resolve)
     );
     this.live.set(dedupeKey, { settled, settle, urgent: false });
+    const activePicturePath =
+      target.activePicture && target.path === 'stremio' && releaseKey
+        ? appConfig.mediaInfo.activePictureFfmpegPath ?? undefined
+        : undefined;
     const current =
       releaseKey && target.file
-        ? MediaInfoRepository.hasCurrent(releaseKey, target.file)
+        ? MediaInfoRepository.hasCurrent(
+            releaseKey,
+            target.file,
+            activePicturePath ? ACTIVE_PICTURE_MEDIA_INFO_VERSION : MEDIA_INFO_VERSION
+          )
         : Promise.resolve(false);
     current
       .then((done) => {
@@ -166,6 +187,7 @@ class MediaInfoProber extends EventEmitter {
           bytesRead: 0,
           dedupeKey,
           target,
+          activePicturePath,
         };
         this.jobs.set(job.id, job);
         if (!target.delayMs || this.live.get(dedupeKey)?.urgent) {
@@ -326,19 +348,66 @@ class MediaInfoProber extends EventEmitter {
       } else if (job.target.releaseKeys.length && job.file) {
         const info = record;
         const file = job.file;
-        await MediaInfoRepository.upsert(
-          job.target.releaseKeys.map((releaseKey) => ({
-            releaseKey,
-            file,
-            origin: LOCAL_ORIGIN,
-            releaseFiles: job.target.releaseFiles,
-            size: reader.size,
-            info,
-            version: MEDIA_INFO_VERSION,
-            title: job.target.title,
-          }))
-        );
+        const store = (value: MediaInfoRecord, version: number) =>
+          MediaInfoRepository.upsert(
+            job.target.releaseKeys.map((releaseKey) => ({
+              releaseKey,
+              file,
+              origin: LOCAL_ORIGIN,
+              releaseFiles: job.target.releaseFiles,
+              size: reader.size,
+              info: value,
+              version,
+              title: job.target.title,
+            }))
+          );
+        // Persist ordinary media info before optional decoding. Version 1
+        // cannot overwrite a previously sampled version 2 record.
+        await store(info, MEDIA_INFO_VERSION);
         outcome = 'stored';
+        if (job.activePicturePath && job.releaseKey && !abort.signal.aborted) {
+          const controller = new AbortController();
+          const signal = AbortSignal.any([
+            abort.signal,
+            controller.signal,
+            AbortSignal.timeout(ACTIVE_PICTURE_TIMEOUT_MS),
+          ]);
+          try {
+            // The file may only have become known when its reader opened.
+            const current = await MediaInfoRepository.hasCurrent(
+              job.releaseKey,
+              file,
+              ACTIVE_PICTURE_MEDIA_INFO_VERSION
+            );
+            if (!current && !signal.aborted) {
+              const geometry = pictureGeometry(info);
+              const ffmpegPath = job.activePicturePath;
+              const activeAspectRatios = geometry
+                ? await withLoopbackUrl(
+                    pictureReader(
+                      { ...reader, onRead: (bytes) => (job.bytesRead += bytes) },
+                      controller,
+                      signal
+                    ),
+                    (url) => sampleActivePicture(ffmpegPath, url, geometry, signal)
+                  )
+                : [];
+              if (!abort.signal.aborted) {
+                // Cache even unknown attempts to avoid decoding on every play.
+                const enhanced = { ...info, activeAspectRatios };
+                await store(enhanced, ACTIVE_PICTURE_MEDIA_INFO_VERSION);
+                record = enhanced;
+              }
+            }
+          } catch (err) {
+            logger.debug(
+              { file, err: (err as Error)?.message },
+              'optional active-picture sampling failed'
+            );
+          } finally {
+            controller.abort();
+          }
+        }
       } else {
         outcome = 'applied';
       }

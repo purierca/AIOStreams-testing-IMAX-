@@ -20,8 +20,8 @@ import {
 } from '../debrid/utils.js';
 import { nzbContentKey } from '../release-blocklist/keys.js';
 import type { StreamContext } from '../streams/context.js';
-import { createLogger, hasTrackLists } from '../utils/index.js';
-import { applyMediaInfo } from './apply.js';
+import { appConfig, createLogger, hasTrackLists } from '../utils/index.js';
+import { applyActivePicture, applyMediaInfo } from './apply.js';
 import { mediaInfoIdentity, type MediaInfoIdentity } from './identity.js';
 import type { MediaInfoRecord, MediaTrack } from './record.js';
 import { REMOTE_ORIGIN_PREFIX, remoteRows } from './remote.js';
@@ -97,7 +97,7 @@ function layout(record: MediaInfoRecord): string {
   );
 }
 
-/** What every episode of a pack shares: its tracks, not its length or size. */
+/** Shared pack layout only: never copy file-specific activeAspectRatios. */
 function tracksOnly(record: MediaInfoRecord): MediaInfoRecord {
   return {
     container: record.container,
@@ -116,8 +116,8 @@ function namedRow(
     const exact = rows.find((r) => r.file === named);
     if (exact) return exact;
     const name = baseName(named);
-    const byName = rows.find((r) => name && baseName(r.file) === name);
-    if (byName) return byName;
+    const byName = rows.filter((r) => name && baseName(r.file) === name);
+    if (byName.length === 1) return byName[0];
   }
   return undefined;
 }
@@ -296,8 +296,14 @@ export async function resolveStoredMediaInfo(
   context: StreamContext
 ): Promise<void> {
   const eligible: [ParsedStream, MediaInfoIdentity][] = [];
+  const enrichPicture = !!(
+    appConfig.mediaInfo.activePictureFfmpegPath || appConfig.mediaInfo.lookupUrl
+  );
   for (const stream of streams) {
-    if (hasTrackLists(stream.parsedFile)) continue;
+    if (
+      hasTrackLists(stream.parsedFile) &&
+      (!enrichPicture || stream.parsedFile?.activeAspectRatios?.length)
+    ) continue;
     const identity = mediaInfoIdentity(stream);
     if (identity) eligible.push([stream, identity]);
   }
@@ -312,7 +318,11 @@ export async function resolveStoredMediaInfo(
     for (const [index, [stream]] of eligible.entries()) {
       const hit = found[index];
       if (!hit) continue;
-      applyMediaInfo(stream, hit.record, sourceOfOrigin(hit.origin));
+      if (hasTrackLists(stream.parsedFile)) {
+        if (!applyActivePicture(stream, hit.record)) continue;
+      } else {
+        applyMediaInfo(stream, hit.record, sourceOfOrigin(hit.origin));
+      }
       filledFrom.push(hit.origin);
     }
     noteLookup(eligible.length, filledFrom);

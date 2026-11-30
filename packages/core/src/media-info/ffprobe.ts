@@ -27,6 +27,7 @@ interface FfprobeStream {
   color_space?: string;
   color_transfer?: string;
   display_aspect_ratio?: string;
+  sample_aspect_ratio?: string;
   channels?: number;
   channel_layout?: string;
   sample_rate?: string;
@@ -185,6 +186,12 @@ function toTrack(
         colorSpace: text(stream.color_space),
         colorTransfer: text(stream.color_transfer),
         aspectRatio: text(stream.display_aspect_ratio),
+        sampleAspectRatio:
+          stream.side_data_list?.some(
+            (s) => s.side_data_type?.toLowerCase() === 'display matrix'
+          ) || stream.tags?.rotate || stream.tags?.ROTATE
+            ? undefined
+            : text(stream.sample_aspect_ratio),
         codecTag: codecTag(stream.codec_tag_string),
         level: number(stream.level),
         refFrames: frames?.refs.get(stream.index) ?? number(stream.refs),

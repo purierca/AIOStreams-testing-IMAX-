@@ -129,6 +129,34 @@ Modifiers are chained with `::`:
 | `{stream.mediaInfoQuality}` | string | Where the stream's media info came from: `probe` (read from the file: StremThru, stored or looked-up tracks, or this instance's own probes), or `indexer` / `addon` (audio or subtitle languages reported by an indexer or addon)                                                                                                |
 | `{stream.mediaInfoSource}`  | string | Which source a probe's media info came from: `local` (this instance's own probe), `stremthru` (a full per-file probe), `remuxdb`, `remote` (another AIOStreams instance), or `stremthru-addon` (what the StremThru addon's stream description reports, without track lists). Empty when the media info did not come from a probe |
 
+#### Active picture
+
+`{stream.activeAspectRatios}` is a string array of measured active-picture
+ratios, e.g. `["1.90:1", "2.39:1"]`. It is empty or absent when no ratio
+has been measured. Unlike encoded DAR, it excludes detected black borders.
+
+```text
+{stream.activeAspectRatios::exists[" | AR {stream.activeAspectRatios::join(' / ')}"||""]}
+```
+
+This experimental field is populated by the existing background media-info
+probe on eligible Stremio plays when an administrator sets
+`MEDIA_INFO_ACTIVE_PICTURE_FFMPEG_PATH` to an FFmpeg executable with
+`cropdetect`. The standard Docker image contains only FFprobe; a compatible
+FFmpeg binary must be supplied separately. No additional video is fetched
+during stream discovery. Existing media-info sharing can carry the result.
+
+The sampler inspects six short interior windows, with a 15-second optional
+stage budget and a 32 MiB cap on bytes passed to the optional sampler.
+Provider restrictions and the original remote reader cap still apply.
+Repeated plays reuse the cached attempt, including unknown results.
+A first listing of an unmeasured file will not show a ratio.
+
+The ratios are observations, not proof of constant aspect ratio or an
+official IMAX edition. Short sequences can be missed; dark scenes, credits,
+HDR, subtitles in the bars, and insufficient read budget may make the result
+unknown. Unknown or rotated geometry is skipped.
+
 #### Tracks
 
 `{stream.audioTracks}` and `{stream.subtitleTracks}` list a stream's probed tracks. Only media info fills them in, so they are empty for streams that were never probed. A track list can't be printed directly: narrow it with `::where`, then either take one field from every track with `::pluck`, or render each track with `::each`. See [Object list modifiers](#object-list-modifiers).

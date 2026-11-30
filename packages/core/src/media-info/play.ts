@@ -89,7 +89,8 @@ function usenetKeys(releaseKey?: string, nzbUrl?: string): string[] {
 /** Probe a usenet file through our engine; returns the key to wait on. */
 export async function queueEngineProbe(
   decoded: UsenetStreamToken,
-  path: ProbePath
+  path: ProbePath,
+  activePicture = false
 ): Promise<string | undefined> {
   const exact = nzbContentKey(decoded.hash);
   const file = decoded.innerPath ?? decoded.filename;
@@ -106,6 +107,7 @@ export async function queueEngineProbe(
     path,
     kind: 'usenet',
     reader: 'engine',
+    activePicture,
     onStored: async (record) =>
       contribute({
         source: {
@@ -139,6 +141,7 @@ interface RemoteProbe {
   path: ProbePath;
   source?: ContributedSource;
   ids?: ContributionIds;
+  activePicture?: boolean;
   /** Someone waits on the result, so it is worth reading without a key. */
   waited?: boolean;
 }
@@ -154,6 +157,7 @@ function queueRemoteProbe(probe: RemoteProbe): string | undefined {
     path: probe.path,
     kind: probe.kind,
     reader: 'http',
+    activePicture: probe.activePicture,
     dedupeKey: `${releaseKey ?? 'url'}:~${probe.pendingName}`,
     onStored: async (record, file) => {
       if (probe.source) {
@@ -172,6 +176,7 @@ function queueDebridProbe(input: {
   path: ProbePath;
   ids?: ContributionIds;
   waited?: boolean;
+  activePicture?: boolean;
 }): string | undefined {
   const { fileInfo } = input;
   // The playback URL only names the file when the listing picked one.
@@ -193,6 +198,7 @@ function queueDebridProbe(input: {
         : undefined,
       ids: input.ids,
       waited: input.waited,
+      activePicture: input.activePicture,
     });
   }
   const key = torrentKey(fileInfo.hash);
@@ -207,6 +213,7 @@ function queueDebridProbe(input: {
     source: key ? { kind: 'torrent', infoHash: fileInfo.hash } : undefined,
     ids: input.ids,
     waited: input.waited,
+    activePicture: input.activePicture,
   });
 }
 
@@ -226,7 +233,7 @@ export async function onPlay(play: PlaybackPlay): Promise<void> {
   try {
     const token = decodeUsenetStreamUrl(play.resolvedUrl);
     if (token) {
-      await queueEngineProbe(token, play.path);
+      await queueEngineProbe(token, play.path, true);
       return;
     }
     const fileInfo = await decodeFileInfo(play.target.fileInfoRaw);
@@ -245,6 +252,7 @@ export async function onPlay(play: PlaybackPlay): Promise<void> {
       filename: play.target.filename,
       path: play.path,
       ids: idsOf(metadata),
+      activePicture: true,
     });
   } catch (err) {
     logger.debug(
@@ -319,6 +327,7 @@ export function onProxiedPlay(play: {
     file: play.mediaInfo.file,
     pendingName: play.mediaInfo.file ?? play.filename ?? '',
     path: play.path,
+    activePicture: true,
   });
 }
 

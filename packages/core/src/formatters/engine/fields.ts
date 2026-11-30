@@ -17,6 +17,7 @@ export const FIELD_REGISTRY: Readonly<Record<string, readonly string[]>> = {
     'failovers',
     'quality',
     'resolution',
+    'activeAspectRatios',
     'subbed',
     'dubbed',
     'languages',

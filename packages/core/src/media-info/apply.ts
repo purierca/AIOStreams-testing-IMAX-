@@ -34,6 +34,21 @@ export function layerMediaInfo(
   };
 }
 
+/** File-specific sampled geometry is independent of audio/subtitle tracks. */
+export function applyActivePicture(
+  stream: Pick<ParsedStream, 'parsedFile'>,
+  record: MediaInfoRecord
+): boolean {
+  if (!stream.parsedFile || !record.activeAspectRatios?.length) return false;
+  stream.parsedFile = {
+    ...stream.parsedFile,
+    activeAspectRatios: [...new Set(record.activeAspectRatios)].sort(
+      (a, b) => parseFloat(a) - parseFloat(b)
+    ),
+  };
+  return true;
+}
+
 export function applyMediaInfo(
   stream: Pick<ParsedStream, 'parsedFile' | 'duration' | 'bitrate'>,
   record: MediaInfoRecord,
@@ -43,6 +58,7 @@ export function applyMediaInfo(
     stream.parsedFile,
     parseMediaInfo(toWireMediaInfo(record), source)
   );
+  applyActivePicture(stream, record);
   if (record.duration && !stream.duration) {
     stream.duration = Math.round(record.duration * 1000);
   }

@@ -106,6 +106,13 @@ const COMMON_ROWS: readonly Row[] = [
     options: constants.RESOLUTIONS,
   },
   {
+    key: 'activeAspectRatios',
+    label: 'Active picture ratios',
+    field: 'stream.activeAspectRatios',
+    kind: 'textList',
+    help: 'Sampled ratios, e.g. 1.90:1 and 2.39:1. Not the encoded canvas.',
+  },
+  {
     key: 'quality',
     label: 'Quality',
     field: 'stream.quality',

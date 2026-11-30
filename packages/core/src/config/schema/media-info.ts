@@ -100,6 +100,16 @@ export const mediaInfoSchema = {
     requiresRestart: false,
     secret: false,
   },
+  activePictureFfmpegPath: {
+    schema: z.union([z.string().min(1), z.null()]),
+    default: null,
+    label: 'Active-picture FFmpeg path',
+    description:
+      'Opt in to sampled active-picture aspect ratios on eligible Stremio plays. Supply an FFmpeg executable with cropdetect; the standard image only includes ffprobe. No additional video is read during stream listing.',
+    env: 'MEDIA_INFO_ACTIVE_PICTURE_FFMPEG_PATH',
+    requiresRestart: false,
+    secret: false,
+  },
   serve: {
     schema: z.boolean(),
     default: false,

@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 /** Raise when the prober or record shape changes, so files re-probe on play. */
 export const MEDIA_INFO_VERSION = 1;
+// Optional sampling attempts must not be overwritten by ordinary probes.
+export const ACTIVE_PICTURE_MEDIA_INFO_VERSION = MEDIA_INFO_VERSION + 1;
 
 const text = z.string().max(512).optional();
 const count = z.number().nonnegative().optional();
@@ -37,6 +39,8 @@ const VideoTrackSchema = z.object({
   colorSpace: text,
   colorTransfer: text,
   aspectRatio: text,
+  /** Only set for a known, unrotated sample aspect ratio. */
+  sampleAspectRatio: text,
   codecTag: text,
   level: z.number().optional(),
   refFrames: count,
@@ -80,6 +84,11 @@ export const MediaInfoRecordSchema = z.object({
   bitrate: count,
   chapters: z.boolean(),
   tracks: z.array(MediaTrackSchema).max(256),
+  /** Observed active-picture ratios; absent on legacy or ordinary probes. */
+  activeAspectRatios: z
+    .array(z.string().regex(/^(?:0\.[5-9]\d|[1-3]\.\d{2}|4\.00):1$/))
+    .max(3)
+    .optional(),
   /** What a source's record was measured with: `ffprobe`, or a store (`rd`). */
   reportedBy: z.string().max(32).optional(),
 });
